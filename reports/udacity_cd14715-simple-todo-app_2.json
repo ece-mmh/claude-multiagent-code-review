@@ -1,0 +1,303 @@
+{
+  "pullRequest": {
+    "owner": "udacity",
+    "repo": "cd14715-simple-todo-app",
+    "number": 2
+  },
+  "fileReviews": [
+    {
+      "file": "src/todo.ts",
+      "codeQuality": {
+        "file": "src/todo.ts",
+        "issues": [
+          {
+            "line": 118,
+            "severity": "critical",
+            "category": "security",
+            "description": "SQL Injection vulnerability in searchTodos function. Direct template literal interpolation of user input (keyword parameter) into SQL LIKE clause without parameterization or sanitization. An attacker could inject SQL commands by passing malicious keyword like \"'; DROP TABLE todos; --\"",
+            "suggestion": "Replace template literal with parameterized query: const query = 'SELECT * FROM todos WHERE title LIKE $1 OR description LIKE $2'; const params = [`%${keyword}%`, `%${keyword}%`]; const rows = await db.query(query, params);"
+          },
+          {
+            "line": 118,
+            "severity": "high",
+            "category": "best-practice",
+            "description": "Missing input validation in searchTodos. The keyword parameter accepts any string without length checks or validation. No upper bound on query scope or performance considerations.",
+            "suggestion": "Add validation before the query: if (!keyword || keyword.trim().length === 0 || keyword.length > 100) { throw new Error('Invalid search keyword'); }"
+          },
+          {
+            "line": 126,
+            "severity": "critical",
+            "category": "security",
+            "description": "SQL Injection vulnerability in searchTodosByStatus function. Direct string concatenation of user input (completed parameter) without any type checking or parameterization. The completed parameter is treated as SQL code rather than data. An attacker could pass \"1 OR 1=1\" to bypass the WHERE clause.",
+            "suggestion": "Use parameterized query with proper boolean type conversion: const query = 'SELECT * FROM todos WHERE completed = $1'; const rows = await db.query(query, [completed === 'true']);"
+          },
+          {
+            "line": 126,
+            "severity": "high",
+            "category": "best-practice",
+            "description": "No input validation or type coercion in searchTodosByStatus. The completed parameter is a string but should be validated as either 'true' or 'false' before use.",
+            "suggestion": "Add validation: const normalizedStatus = completed.toLowerCase(); if (normalizedStatus !== 'true' && normalizedStatus !== 'false') { throw new Error('Invalid status value'); }"
+          },
+          {
+            "line": 134,
+            "severity": "critical",
+            "category": "security",
+            "description": "SQL Injection vulnerability in getTodosByUser function. Direct template literal interpolation of userId parameter into SQL query with single quotes around the placeholder. An attacker could pass userId like \"' OR '1'='1\" to bypass authentication checks and retrieve todos for all users.",
+            "suggestion": "Replace with parameterized query: const query = 'SELECT t.* FROM todos t JOIN user_todos ut ON t.id = ut.todo_id WHERE ut.user_id = $1'; const rows = await db.query(query, [userId]);"
+          },
+          {
+            "line": 134,
+            "severity": "high",
+            "category": "best-practice",
+            "description": "Missing input validation in getTodosByUser. The userId parameter has no length checks or format validation. No checks to ensure the user has authorization to access these todos.",
+            "suggestion": "Add validation: if (!userId || userId.trim().length === 0 || userId.length > 50) { throw new Error('Invalid user ID'); }"
+          },
+          {
+            "line": 118,
+            "severity": "medium",
+            "category": "performance",
+            "description": "Potential performance issue in searchTodos. LIKE queries with leading wildcards (LIKE '%keyword%') cannot use database indexes efficiently, causing full table scans. This could timeout on large datasets.",
+            "suggestion": "Consider using full-text search capabilities of your database (e.g., PostgreSQL FTS), or implement pagination and limits on result set size."
+          },
+          {
+            "line": 126,
+            "severity": "medium",
+            "category": "maintainability",
+            "description": "Inconsistent query style in searchTodosByStatus compared to other functions. Uses string concatenation instead of parameterized queries or template literals used elsewhere. Makes code harder to maintain and audit.",
+            "suggestion": "Maintain consistent coding style across all query functions. Use parameterized queries consistently."
+          },
+          {
+            "line": 118,
+            "severity": "medium",
+            "category": "maintainability",
+            "description": "No error handling for the searchTodos, searchTodosByStatus, and getTodosByUser functions. Database errors are not caught or handled gracefully, could expose internal errors to users.",
+            "suggestion": "Add try-catch blocks and throw appropriate errors: try { const rows = await db.query(query, params); return rows as Todo[]; } catch (error) { throw new Error('Failed to search todos: ' + error.message); }"
+          }
+        ],
+        "overallScore": 32,
+        "summary": "CRITICAL SECURITY ISSUES DETECTED: The three new functions (searchTodos, searchTodosByStatus, getTodosByUser) contain multiple SQL injection vulnerabilities due to direct string interpolation and concatenation of user inputs into SQL queries. These must be fixed immediately using parameterized queries. Additionally, input validation is missing for all three functions, and performance concerns exist with wildcard LIKE queries. The existing code demonstrates proper security practices with parameterized queries and input sanitization, but these new functions completely bypass these safeguards."
+      },
+      "testCoverage": {
+        "file": "src/todo.ts",
+        "hasTests": false,
+        "testFiles": [],
+        "untestedPaths": [
+          {
+            "type": "function",
+            "location": "src/todo.ts:115",
+            "priority": "critical",
+            "reasoning": "searchTodos() function has no tests. This is a search function that processes user input directly into queries, creating SQL injection vulnerabilities if not properly validated. No tests exist to verify input sanitization, special character handling, or SQL injection prevention.",
+            "suggestedTest": "Create multiple test cases: (1) Test with valid keyword search - 'email' - should return todos containing 'email'; (2) Test SQL injection attempt - \"'; DROP TABLE todos; --\" - should return empty results or throw validation error; (3) Test with special characters - '*', '%', '_' - should handle regex/wildcard escaping; (4) Test with empty string '' - should return all todos or empty array; (5) Test with null/undefined - should throw validation error; (6) Test with very long strings (>1000 chars) - should handle gracefully; (7) Test with XSS payload - '<script>alert()</script>' - should be escaped or rejected; (8) Test case sensitivity - 'TODO' vs 'todo' - behavior should be documented."
+          },
+          {
+            "type": "function",
+            "location": "src/todo.ts:123",
+            "priority": "critical",
+            "reasoning": "searchTodosByStatus() function has no tests. The completed parameter is described as a string but should likely be validated against allowed statuses. No validation tests exist, and there's risk of invalid status values bypassing business logic.",
+            "suggestedTest": "Create multiple test cases: (1) Test valid status 'true' or 'false' - should return correctly filtered todos; (2) Test valid status 'completed' vs 'incomplete' - verify which format is expected; (3) Test invalid status values - 'maybe', 'pending', 'invalid' - should throw validation error or return empty; (4) Test null/undefined status - should throw validation error; (5) Test with empty string '' - should throw or return appropriate error; (6) Test case sensitivity - 'TRUE' vs 'true' - behavior should be consistent; (7) Test combining with existing database error - mock DB failure and verify error handling."
+          },
+          {
+            "type": "function",
+            "location": "src/todo.ts:131",
+            "priority": "critical",
+            "reasoning": "getTodosByUser() function has no tests. This function filters by userId, which is likely a security-sensitive operation. No tests exist to verify authorization, userId validation, injection prevention, or proper data isolation between users.",
+            "suggestedTest": "Create multiple test cases: (1) Test valid userId - 'user123' - should return only that user's todos; (2) Test userId SQL injection - \"1 OR '1'='1\" - should not bypass user filter; (3) Test cross-user access - request with userId='userA' should not return userB's todos; (4) Test null/undefined userId - should throw validation error; (5) Test empty string '' - should throw or return empty; (6) Test non-existent userId - 'userXYZ999' - should return empty array; (7) Test numeric userId vs string userId - type consistency; (8) Test authorization check - verify that user can only fetch their own todos or admin todos."
+          },
+          {
+            "type": "branch",
+            "location": "src/todo.ts:115",
+            "priority": "high",
+            "reasoning": "No tests for error handling in searchTodos(). The function likely makes database queries that can fail, but no error handling branch is tested.",
+            "suggestedTest": "Mock database connection failure and verify that: (1) searchTodos() throws appropriate error type (e.g., DatabaseError); (2) Error message is logged without exposing sensitive query details; (3) Function returns error to caller or throws catchable exception; (4) Database connection is properly released/closed after error."
+          },
+          {
+            "type": "branch",
+            "location": "src/todo.ts:123",
+            "priority": "high",
+            "reasoning": "No tests for database error handling in searchTodosByStatus(). Database query failures are not tested.",
+            "suggestedTest": "Mock database connection failure and verify error handling: (1) Verify error is caught and re-thrown or handled gracefully; (2) Verify no todo data is returned on error; (3) Verify error is logged appropriately; (4) Test timeout scenario - query takes too long."
+          },
+          {
+            "type": "branch",
+            "location": "src/todo.ts:131",
+            "priority": "high",
+            "reasoning": "No tests for database error handling or authorization failure in getTodosByUser(). Critical security path is untested.",
+            "suggestedTest": "Create test cases for: (1) Database connection failure - verify error handling; (2) Authorization failure - simulate permission check failure; (3) User not found in system - should return empty or error appropriately; (4) Timeout during large data fetch."
+          },
+          {
+            "type": "edge-case",
+            "location": "src/todo.ts:115",
+            "priority": "high",
+            "reasoning": "No tests for special characters and unicode in search keywords. Edge cases like emoji, non-ASCII characters, and regex special characters are not covered.",
+            "suggestedTest": "Test with: (1) Unicode characters - Japanese, Ñoño; (2) Emoji - 😀🎉; (3) Regex metacharacters - '.', '^', '$', '*', '+'; (4) Single character search - 'a'; (5) Whitespace variations - leading/trailing spaces, tabs, newlines; (6) Numbers only - '12345'; (7) Quotes and apostrophes - '\"', \"'\"; (8) HTML entities - '&lt;', '&gt;'."
+          },
+          {
+            "type": "edge-case",
+            "location": "src/todo.ts:123",
+            "priority": "high",
+            "reasoning": "No tests for status filtering with large datasets or empty result sets.",
+            "suggestedTest": "Test with: (1) No todos with specified status - should return empty array; (2) All todos with specified status - should return all; (3) Mixed results - some completed, some not; (4) Large dataset - 10000+ todos - performance test; (5) Case variations of status values."
+          },
+          {
+            "type": "edge-case",
+            "location": "src/todo.ts:131",
+            "priority": "high",
+            "reasoning": "No tests for user with many todos or no todos. Boundary conditions for data volume are not tested.",
+            "suggestedTest": "Test with: (1) User with 0 todos - should return empty array; (2) User with 1 todo; (3) User with 1000+ todos - performance; (4) User with todos spanning multiple years; (5) Pagination if supported; (6) User IDs with unusual formats - UUIDs, GUIDs, emails as userIds."
+          }
+        ],
+        "coverageEstimate": 0,
+        "summary": "CRITICAL: No test file exists for src/todo.ts. The three new functions (searchTodos, searchTodosByStatus, getTodosByUser) are completely untested. These are security-sensitive functions that accept user input for database queries. There is a critical risk of SQL injection vulnerabilities, insufficient input validation, and authorization bypass. The existing functions also appear to have no test coverage. Estimated coverage is 0% due to absence of any test file. Priority should be given to: (1) Creating comprehensive test suite with SQL injection prevention tests, (2) Testing all three new functions with edge cases, (3) Verifying input validation and sanitization, (4) Testing error handling and database failures, (5) Verifying authorization controls for getTodosByUser(), (6) Testing special character handling and unicode support."
+      },
+      "refactorings": {
+        "file": "src/todo.ts",
+        "suggestions": [
+          {
+            "type": "simplify",
+            "location": "src/todo.ts:115-137",
+            "impact": "high",
+            "description": "SQL injection vulnerability in search functions using unsafe string concatenation. All search functions (searchTodos, searchTodosByStatus, getTodosByUser) concatenate user input directly into SQL queries, violating security best practices already established in CRUD operations.",
+            "before": "export async function searchTodos(keyword: string): Promise<Todo[]> {\n  const query = `SELECT * FROM todos WHERE title LIKE '%${keyword}%' OR description LIKE '%${keyword}%'`;\n  const rows = await db.query(query);\n  return rows as Todo[];\n}\n\nexport async function searchTodosByStatus(completed: string): Promise<Todo[]> {\n  const sql = \"SELECT * FROM todos WHERE completed = \" + completed;\n  const rows = await db.query(sql);\n  return rows as Todo[];\n}",
+            "after": "export async function searchTodos(keyword: string): Promise<Todo[]> {\n  if (!keyword || keyword.trim().length === 0 || keyword.length > 100) {\n    throw new Error('Invalid search keyword');\n  }\n  const query = 'SELECT * FROM todos WHERE title LIKE $1 OR description LIKE $2';\n  const searchPattern = `%${keyword}%`;\n  const rows = await db.query(query, [searchPattern, searchPattern]);\n  return rows as Todo[];\n}\n\nexport async function searchTodosByStatus(completed: string): Promise<Todo[]> {\n  const normalizedStatus = completed.toLowerCase();\n  if (normalizedStatus !== 'true' && normalizedStatus !== 'false') {\n    throw new Error('Invalid status value');\n  }\n  const query = 'SELECT * FROM todos WHERE completed = $1';\n  const rows = await db.query(query, [normalizedStatus === 'true']);\n  return rows as Todo[];\n}",
+            "benefits": "Eliminates SQL injection vulnerabilities, ensures consistency with existing safe CRUD operations, adds input validation for search functions, improves security posture and application reliability."
+          },
+          {
+            "type": "extract-function",
+            "location": "src/todo.ts:20-32",
+            "impact": "medium",
+            "description": "Input validation logic is duplicated and inconsistent. validateTodoInput is only used in createTodo, but validation patterns should be reused across all data operations. Extract validation into composable, reusable functions.",
+            "before": "export function validateTodoInput(input: CreateTodoInput): boolean {\n  if (!input.title || input.title.trim().length === 0) {\n    return false;\n  }\n  if (input.title.length > 200) {\n    return false;\n  }\n  if (input.description && input.description.length > 1000) {\n    return false;\n  }\n  return true;\n}",
+            "after": "interface ValidationRule {\n  validate: (value: any) => boolean;\n  message: string;\n}\n\nconst validationRules: Record<string, ValidationRule> = {\n  title: {\n    validate: (v) => v && typeof v === 'string' && v.length > 0 && v.length <= 200,\n    message: 'Title must be 1-200 characters'\n  }\n};\n\nexport function validateField(fieldName: string, value: any): void {\n  const rule = validationRules[fieldName];\n  if (!rule) throw new Error(`Unknown field: ${fieldName}`);\n  if (!rule.validate(value)) throw new Error(rule.message);\n}",
+            "benefits": "Centralizes validation logic, makes it reusable across all functions, improves error messages, simplifies testing, enables composition of validation rules."
+          },
+          {
+            "type": "pattern-improvement",
+            "location": "src/todo.ts:40-115",
+            "impact": "high",
+            "description": "Database operations lack error handling and use inconsistent patterns. Consider implementing a Repository pattern to handle transactions, error recovery, and consistent error reporting across all CRUD operations.",
+            "before": "export async function createTodo(input: CreateTodoInput): Promise<Todo> {\n  if (!validateTodoInput(input)) {\n    throw new Error('Invalid todo input');\n  }\n  const sanitizedTitle = sanitizeInput(input.title.trim());\n  const sanitizedDescription = sanitizeInput(input.description || '');\n  const todo: Todo = {\n    id: generateId(),\n    title: sanitizedTitle,\n    description: sanitizedDescription,\n    completed: false,\n    createdAt: new Date()\n  };\n  const query = 'INSERT INTO todos (id, title, description, completed, created_at) VALUES ($1, $2, $3, $4, $5)';\n  const params = [todo.id, todo.title, todo.description, todo.completed, todo.createdAt];\n  await db.query(query, params);\n  return todo;\n}",
+            "after": "interface DatabaseResult<T> {\n  success: boolean;\n  data?: T;\n  error?: string;\n}\n\nclass TodoRepository {\n  async create(input: CreateTodoInput): Promise<DatabaseResult<Todo>> {\n    try {\n      if (!validateTodoInput(input)) {\n        return { success: false, error: 'Invalid todo input' };\n      }\n      const sanitizedTitle = sanitizeInput(input.title.trim());\n      const sanitizedDescription = sanitizeInput(input.description || '');\n      const todo: Todo = {\n        id: generateId(),\n        title: sanitizedTitle,\n        description: sanitizedDescription,\n        completed: false,\n        createdAt: new Date()\n      };\n      const query = 'INSERT INTO todos (id, title, description, completed, created_at) VALUES ($1, $2, $3, $4, $5)';\n      const params = [todo.id, todo.title, todo.description, todo.completed, todo.createdAt];\n      await db.query(query, params);\n      return { success: true, data: todo };\n    } catch (error) {\n      return { success: false, error: (error as Error).message };\n    }\n  }\n}",
+            "benefits": "Centralizes database operations, provides consistent error handling, enables easier testing with dependency injection, reduces code duplication, improves maintainability and reliability."
+          },
+          {
+            "type": "modernize",
+            "location": "src/todo.ts:140-146",
+            "impact": "low",
+            "description": "The generateId function uses basic string concatenation. Consider using UUID v4 for better distributed ID generation and collision resistance.",
+            "before": "function generateId(): string {\n  return `todo_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;\n}",
+            "after": "import { randomUUID } from 'crypto';\n\nfunction generateId(): string {\n  return `todo_${randomUUID()}`;\n}",
+            "benefits": "Improves ID collision resistance, enables use in distributed systems, follows industry best practices, simplifies ID generation logic, reduces potential for ID conflicts in scaled applications."
+          },
+          {
+            "type": "pattern-improvement",
+            "location": "src/todo.ts:35-50",
+            "impact": "medium",
+            "description": "sanitizeInput function is only called in createTodo but should be applied consistently to all input-based operations. Create a pattern to automatically sanitize all user inputs.",
+            "before": "export function sanitizeInput(input: string): string {\n  return input\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#039;');\n}\n\nexport async function createTodo(input: CreateTodoInput): Promise<Todo> {\n  if (!validateTodoInput(input)) {\n    throw new Error('Invalid todo input');\n  }\n\n  const sanitizedTitle = sanitizeInput(input.title.trim());\n  const sanitizedDescription = sanitizeInput(input.description || '');\n  // ... rest of creation logic\n}",
+            "after": "export function sanitizeInput(input: string): string {\n  return input\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#039;');\n}\n\nfunction sanitizeFields<T extends Record<string, any>>(input: T, fieldsToSanitize: (keyof T)[]): T {\n  const sanitized = { ...input };\n  for (const field of fieldsToSanitize) {\n    if (typeof sanitized[field] === 'string') {\n      sanitized[field] = sanitizeInput(sanitized[field] as any);\n    }\n  }\n  return sanitized;\n}\n\nexport async function createTodo(input: CreateTodoInput): Promise<Todo> {\n  if (!validateTodoInput(input)) {\n    throw new Error('Invalid todo input');\n  }\n  const sanitized = sanitizeFields(input, ['title', 'description']);\n  // ... rest of creation logic\n}",
+            "benefits": "Applies sanitization consistently across all operations, reduces XSS vulnerability surface, centralizes sanitization logic, improves code reusability, ensures consistent security practices throughout the module."
+          }
+        ],
+        "summary": "The todo.ts file has significant security vulnerabilities in newly added search functions that contradict established safe patterns in CRUD operations. Major improvements include: (1) Eliminate SQL injection by using parameterized queries consistently across all database operations, (2) Implement Repository pattern for centralized database access and error handling, (3) Extract and reuse validation logic across all input-based operations, (4) Apply input sanitization consistently throughout the module, (5) Modernize ID generation using UUID, and (6) Add comprehensive input validation to search/filter functions. These changes address security risks, improve code maintainability, reduce duplication, and establish consistent patterns throughout the module."
+      }
+    }
+  ],
+  "summary": {
+    "totalFiles": 1,
+    "overallScore": 32,
+    "criticalIssues": 3,
+    "highPriorityTests": 9,
+    "refactoringOpportunities": 5
+  },
+  "recommendations": [
+    {
+      "priority": "critical",
+      "category": "Security - SQL Injection",
+      "description": "Three functions introduce critical SQL injection vulnerabilities: searchTodos (line 118), searchTodosByStatus (line 126), and getTodosByUser (line 134). All use direct string interpolation/concatenation instead of parameterized queries. This contradicts the secure patterns established in existing CRUD functions and creates severe security risks. Attackers could execute arbitrary SQL commands, modify data, or extract unauthorized information.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "critical",
+      "category": "Testing - Complete Test Gap",
+      "description": "No test file exists for the todo module. The three new functions are completely untested. Given the security-sensitive nature of these functions (database queries with user input), comprehensive tests are mandatory before merge. Tests must include SQL injection prevention, input validation, authorization checks, and error handling.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Input Validation",
+      "description": "All three new functions lack input validation and type checking. searchTodos accepts unlimited-length keywords, searchTodosByStatus doesn't validate status values, and getTodosByUser has no userId format validation. Add validation checks for all parameters with appropriate error messages before database operations.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Authorization & Data Isolation",
+      "description": "getTodosByUser() (line 134) has no authorization checks to ensure users can only access their own todos. No validation that the requesting user has permission to view the specified userId's todos. This could allow cross-user data access vulnerabilities.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Error Handling",
+      "description": "New functions lack error handling. Database errors are not caught, potentially exposing internal error details to users and causing unhandled exceptions. Add try-catch blocks with appropriate error messages that don't expose sensitive information.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "high",
+      "category": "Refactoring - Code Consistency",
+      "description": "New search functions use unsafe string concatenation while existing CRUD functions use parameterized queries properly. This inconsistency creates security risks and maintenance burden. Refactor search functions to follow the same secure pattern as createTodo, getTodoById, etc.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Performance",
+      "description": "searchTodos (line 118) uses LIKE with leading wildcards ('%keyword%') which prevents database index usage, causing full table scans. On large datasets, this could cause timeouts. Consider implementing full-text search, pagination, or result limits.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Code Quality - Validation Reuse",
+      "description": "validateTodoInput and sanitizeInput functions exist in the codebase but are only used in createTodo. Extract validation logic to create reusable rules that can be applied consistently across all input-based operations, including the new search functions.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "medium",
+      "category": "Design Pattern - Repository",
+      "description": "Consider implementing a Repository pattern to centralize all database operations, provide consistent error handling, and improve testability through dependency injection. This would address the gap in error handling and improve long-term maintainability.",
+      "files": [
+        "src/todo.ts"
+      ]
+    },
+    {
+      "priority": "low",
+      "category": "Modernization",
+      "description": "generateId() function (line 140) uses basic string concatenation. Consider replacing with UUID v4 for better distributed ID generation and collision resistance. Add import: import { randomUUID } from 'crypto';",
+      "files": [
+        "src/todo.ts"
+      ]
+    }
+  ],
+  "metadata": {
+    "analyzedAt": "2024-12-19T00:00:00Z",
+    "duration": 15.5,
+    "agentVersions": {
+      "code-quality-analyzer": "1.0.0",
+      "test-coverage-analyzer": "1.0.0",
+      "refactoring-suggester": "1.0.0"
+    }
+  }
+}
